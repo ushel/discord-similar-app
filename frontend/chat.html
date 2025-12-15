@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>POC Chat Client</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        #chatBox {
+            border: 1px solid #333;
+            height: 300px;
+            padding: 10px;
+            overflow-y: auto;
+            margin-top: 10px;
+            background: #fafafa;
+        }
+        #typing { color: gray; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<h2>Chat POC</h2>
+
+<label>JWT Token:</label><br>
+<input id="token" type="text" size="60" placeholder="Paste JWT token here"><br><br>
+
+<label>Chat ID:</label><br>
+<input id="chat_id" type="text" placeholder="chat_1001" value="chat_1001"><br><br>
+
+<button onclick="connectWS()">Connect</button>
+
+<div id="chatBox"></div>
+<div id="typing"></div>
+
+<br>
+<input id="msg" type="text" placeholder="Type message..." oninput="sendTyping()">
+<button onclick="sendMessage()">Send</button>
+
+<script>
+let ws = null;
+let typingTimeout = null;
+
+function connectWS() {
+    const token = document.getElementById("token").value;
+    ws = new WebSocket("ws://localhost:8000/ws?token=" + token);
+
+    ws.onopen = () => {
+        log("Connected to server");
+
+        // Request today's chat history
+        ws.send(JSON.stringify({
+            type: "history",
+            chat_id: document.getElementById("chat_id").value
+        }));
+    };
+
+    ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+
+        if (data.type === "message") {
+            log(`${data.sender}: ${data.text}`);
+        }
+
+        if (data.type === "delivered") {
+            log("(Message delivered to server)");
+        }
+
+        if (data.type === "history") {
+            log("--- Chat History ---");
+            data.messages.forEach(line => log(line));
+        }
+
+        if (data.type === "typing") {
+            showTyping(`${data.sender} is typing...`);
+        }
+    };
+
+    ws.onclose = () => {
+        log("Disconnected from server");
+    };
+}
+
+function sendMessage() {
+    const msgField = document.getElementById("msg");
+    const chat_id = document.getElementById("chat_id").value;
+
+    if (!ws) return alert("Not connected");
+
+    ws.send(JSON.stringify({
+        type: "message",
+        chat_id: chat_id,
+        text: msgField.value
+    }));
+
+    msgField.value = "";
+}
+
+function sendTyping() {
+    const chat_id = document.getElementById("chat_id").value;
+
+    ws.send(JSON.stringify({
+        type: "typing",
+        chat_id: chat_id
+    }));
+}
+
+function log(message) {
+    const box = document.getElementById("chatBox");
+    box.innerHTML += message + "<br>";
+    box.scrollTop = box.scrollHeight;
+}
+
+function showTyping(text) {
+    const el = document.getElementById("typing");
+    el.innerText = text;
+
+    clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(() => {
+        el.innerText = "";
+    }, 1000);
+}
+</script>
+
+</body>
+</html>
